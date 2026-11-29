@@ -1137,7 +1137,7 @@ running the old code. Restart it (see Upgrade).
 
 ## Dashboard routes (reference)
 
-Four routes, mounted at `/api/plugins/hermes-talk/`, every one gated by
+The routes below, mounted at `/api/plugins/hermes-talk/`, are each gated by
 the same auth check by construction (a guard-coverage test fails the suite
 if a new route ships ungated):
 
@@ -1147,6 +1147,7 @@ if a new route ships ungated):
 | `POST /session` | Mints one ephemeral Realtime session. The raw key/OAuth token never leaves the server process — the browser only ever sees the ephemeral secret. 503 = no credential; 502 = wire error. |
 | `POST /tool` | Relays one model function call into the tool surface. Unknown tool = 400 (client bug); a known tool that fails = 200 with speakable failure text. |
 | `GET /runs` | Recent background runs, history included, so a run from a previous process surfaces as `lost` rather than vanishing. |
+| `GET /blackboard?call=` | Experimental. The call's context board for a panel: `cards` (each with `heard`), `open`, `shelf`, `epoch`, and `lanes`, one per run this process dispatched, with a state the board recorded (`thinking`, `answered`, `verified`, `failed`, `dropped` after a barge-in, `superseded` after a correction). Read-only: it never marks a card heard, so polling it cannot make the voice skip something. `call` defaults to the call bound in this process; a malformed id is 400. With *Experimental · Lanes blackboard* off it answers `enabled: false` and an empty board. A run's own output is never in `lanes`. |
 
 One honest caveat: the dashboard's backend runs in the web-server process,
 which has no attached plugin context — agent-loop-only capabilities

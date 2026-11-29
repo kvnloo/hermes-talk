@@ -27,6 +27,15 @@ named rather than smoothed.
   dispatched before it is refused. Off advertises the same tools and changes
   nothing. First piece of the lanes design from discussion #237. Contributed
   by Kevin Rajan (@kvnloo).
+- **Experimental · Lanes status route.** `GET /blackboard?call=` on the
+  dashboard API returns the call's context board for a panel: cards with a
+  `heard` flag, the open summary, earlier-topic cards, the epoch, and one lane
+  per dispatched run with the state the board recorded (`thinking`,
+  `answered`, `verified`, `failed`, `dropped` after a barge-in, `superseded`
+  after a correction). It is read-only and never marks a card heard, so a UI
+  polling it cannot change what the voice says. Behind the same *Lanes
+  blackboard* toggle: off answers `enabled: false` and an empty board. Contributed by
+  Kevin Rajan (@kvnloo).
 
 ### Fixed
 - The local lane now declares 24 kHz PCM for input and output in its session

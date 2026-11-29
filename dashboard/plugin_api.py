@@ -39,6 +39,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import sys
 from collections.abc import AsyncIterator
 from contextlib import suppress
@@ -56,6 +57,7 @@ if str(_PLUGIN_ROOT) not in sys.path:
 
 import talk_apiserver  # noqa: E402
 import talk_auth  # noqa: E402
+import talk_blackboard  # noqa: E402
 import talk_call_journal  # noqa: E402
 import talk_capabilities  # noqa: E402
 import talk_cascade_voice  # noqa: E402
@@ -1013,6 +1015,40 @@ async def list_runs(request: Request) -> dict:
     }
 
 
+#: A call id as Talk mints it (hex, or ``talk-check-<hex>``); anything else is
+#: not a call this process could have recorded, so it is refused, not looked up.
+_CALL_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
+
+
+@router.get("/blackboard")
+async def lanes_blackboard(request: Request) -> dict:
+    """Experimental lanes status: the call's context board and its lanes, read-only.
+
+    Built only from what the board and the run registry recorded, and it never
+    marks a card heard, so a panel can poll it without changing what the voice
+    says. ``call`` names the call; it defaults to the one bound in this
+    process. With the toggle off it answers ``enabled: false`` and an empty
+    board instead of 404, so a UI can tell "off" from "not installed".
+    """
+
+    require_dashboard_auth(request)
+    call_id = request.query_params.get("call")
+    if not call_id:
+        owner = talk_runs.current_owner()
+        call_id = owner.get("talkSessionId") if owner else None
+    if not isinstance(call_id, str) or not _CALL_ID.fullmatch(call_id):
+        raise HTTPException(status_code=400, detail="call must name a Talk call")
+    if not talk_blackboard.enabled():
+        view = {"epoch": 0, "topic": "", "cards": [], "open": "", "shelf": [], "lanes": []}
+        return {"ok": True, "enabled": False, "call": call_id, **view}
+    view = talk_blackboard.BOARD.peek(call_id)
+    for lane in view["lanes"]:
+        run = talk_runs.get_run(lane["run"]) or {}
+        lane["label"] = str(run.get("label") or "")
+        lane["kind"] = str(run.get("kind") or "")
+    return {"ok": True, "enabled": True, "call": call_id, **view}
+
+
 #: Every route in this plugin, for the guard-coverage invariant test. A new
 #: route that is not listed here (or not gated) fails that test rather than
 #: shipping open.
@@ -1341,6 +1377,7 @@ ROUTE_HANDLERS = (
     run_tool,
     cascade_tts,
     list_runs,
+    lanes_blackboard,
     task_event,
     task_state,
     task_preference,
@@ -1371,6 +1408,7 @@ __all__ = [
     "cascade_tts",
     "create_session",
     "dashboard_token",
+    "lanes_blackboard",
     "list_runs",
     "require_dashboard_auth",
     "router",

@@ -70,6 +70,8 @@ MAX_OPEN_CHARS = 240
 #: Slots kept per call, shelved topics included. Oldest evicted first;
 #: needs_you slots are never the first to go.
 MAX_SLOTS_PER_CALL = 32
+#: Lanes (dispatched runs) a status view lists, newest last.
+MAX_LANES = 20
 #: Calls kept per process. A process normally serves one call at a time; the
 #: bound only stops a long-lived gateway from growing without limit.
 MAX_CALLS = 8
@@ -394,25 +396,7 @@ class Blackboard:
                     "cards": [], "open": "", "new_since_last_read": [], "topic": "",
                     "interrupt": False,
                 }
-            shown: list[tuple[_Slot, dict]] = []
-            unresolved: list[str] = []
-            for slot in call.slots.values():
-                card = _card(slot)
-                if card is not None and (slot.topic == call.topic or slot.question is not None):
-                    shown.append((slot, card))
-                elif card is None and slot.topic == call.topic and slot.question is None:
-                    state = _open_state(slot)
-                    if state:
-                        unresolved.append(f"{state}: {slot.label}")
-
-            def rank(item: tuple[_Slot, dict]) -> tuple:
-                slot, card = item
-                relevance = len(_words(slot.label + " " + card["claim"]) & call.question)
-                return (-relevance, card["kind"] != KIND_NEEDS_YOU, -card["confidence"], slot.id)
-
-            # Pinned needs_you cards are chosen first, so the cap cannot hide one.
-            chosen = sorted(shown, key=lambda i: (i[1]["kind"] != KIND_NEEDS_YOU, *rank(i)))
-            chosen = sorted(chosen[:MAX_CARDS], key=rank)
+            chosen, unresolved = self._select_locked(call)
             payload = self._payload(call, chosen, unresolved)
             while max_chars is not None and chosen and (
                 len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))) > max_chars
@@ -422,6 +406,82 @@ class Blackboard:
             for slot, card in chosen:
                 self._mark_heard_locked(slot, card["claim"])
             return payload
+
+    def peek(self, call_id: str) -> dict:
+        """A read-only view for a UI: what :meth:`read` would show, and who is working.
+
+        Unlike :meth:`read` this never marks a card heard, so a panel polling
+        the board cannot make the voice skip something it has not said yet.
+        Each card carries ``heard``. ``lanes`` lists the runs this process
+        dispatched for the call, newest ``MAX_LANES``, each with a state taken
+        from the board: ``thinking`` (dispatched, no result yet), ``answered``
+        (a result is attached), ``verified``, ``failed``, ``dropped`` (a
+        barge-in cancelled it) or ``superseded`` (a correction replaced it).
+        """
+
+        with self._lock:
+            call = self._calls.get(str(call_id))
+            if call is None:
+                return {"epoch": 0, "topic": "", "cards": [], "open": "", "shelf": [], "lanes": []}
+            chosen, unresolved = self._select_locked(call)
+            earlier = [
+                (slot, _card(slot)) for slot in call.slots.values()
+                if slot.topic != call.topic and slot.question is None
+            ]
+            return {
+                "epoch": call.epoch,
+                "topic": call.topic_label,
+                "cards": [_with_heard(slot, card) for slot, card in chosen],
+                "open": "; ".join(unresolved)[:MAX_OPEN_CHARS],
+                "shelf": [_with_heard(slot, card) for slot, card in earlier if card is not None],
+                "lanes": self._lanes_locked(call),
+            }
+
+    @staticmethod
+    def _lanes_locked(call: _Call) -> list[dict]:
+        lanes = []
+        for run_id, (epoch, key) in list(call.dispatched.items())[-MAX_LANES:]:
+            author = run_author(run_id)
+            slot = call.slots.get(key)
+            item = slot.evidence.get(author) if slot is not None else None
+            if slot is not None and run_id in slot.pending:
+                state = "thinking"
+            elif item is not None:
+                state = "answered"
+                if item["failed"]:
+                    state = "failed"
+                elif item["verified"]:
+                    state = "verified"
+            else:
+                state = "dropped" if epoch < call.epoch else "superseded"
+            lanes.append(
+                {"run": run_id, "id": author, "state": state, "epoch": epoch, "slot": key}
+            )
+        return lanes
+
+    @staticmethod
+    def _select_locked(call: _Call) -> tuple[list[tuple[_Slot, dict]], list[str]]:
+        """The cards a read would show (ranked, capped) and the one-line open summary."""
+
+        shown: list[tuple[_Slot, dict]] = []
+        unresolved: list[str] = []
+        for slot in call.slots.values():
+            card = _card(slot)
+            if card is not None and (slot.topic == call.topic or slot.question is not None):
+                shown.append((slot, card))
+            elif card is None and slot.topic == call.topic and slot.question is None:
+                state = _open_state(slot)
+                if state:
+                    unresolved.append(f"{state}: {slot.label}")
+
+        def rank(item: tuple[_Slot, dict]) -> tuple:
+            slot, card = item
+            relevance = len(_words(slot.label + " " + card["claim"]) & call.question)
+            return (-relevance, card["kind"] != KIND_NEEDS_YOU, -card["confidence"], slot.id)
+
+        # Pinned needs_you cards are chosen first, so the cap cannot hide one.
+        chosen = sorted(shown, key=lambda i: (i[1]["kind"] != KIND_NEEDS_YOU, *rank(i)))
+        return sorted(chosen[:MAX_CARDS], key=rank), unresolved
 
     @staticmethod
     def _payload(call: _Call, chosen: list[tuple[_Slot, dict]], unresolved: list[str]) -> dict:
@@ -454,6 +514,12 @@ class Blackboard:
     def reset(self) -> None:
         with self._lock:
             self._calls.clear()
+
+
+def _with_heard(slot: _Slot, card: dict) -> dict:
+    """A copy of ``card`` that says whether the voice has spoken this claim."""
+
+    return {**card, "heard": slot.heard == card["claim"]}
 
 
 def _claim_of(slot: _Slot) -> str | None:
@@ -606,6 +672,7 @@ __all__ = [
     "MAX_CARDS",
     "MAX_CLAIM_CHARS",
     "MAX_ENTRY_CHARS",
+    "MAX_LANES",
     "MAX_SLOTS_PER_CALL",
     "Blackboard",
     "StaleEpoch",
