@@ -59,6 +59,11 @@ config_schema:
     default: false
     label: "Experimental · Lanes blackboard"
     description: Keep a per-call context board of the few conclusions that matter, which the voice can read with one tool. Unconfirmed drafts stay off it, and interrupting the voice cancels results from work started before the interruption. Off keeps today's tools and behavior.
+  lanes_routing:
+    type: bool
+    default: false
+    label: "Experimental · Lanes routing"
+    description: Let a router look at each delegated task before it becomes a background run, and answer it or decline it. With no router installed this changes nothing. Off keeps today's behavior.
   cascade_tts:
     type: str
     choices: [elevenlabs, openai]

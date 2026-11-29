@@ -41,6 +41,7 @@ try:
         talk_host,
         talk_identity,
         talk_pause,
+        talk_routing,
         talk_runs,
         talk_steer,
         talk_vault,
@@ -57,6 +58,7 @@ except ImportError:  # pragma: no cover - flat-module fallback (Hermes file-path
     import talk_host
     import talk_identity
     import talk_pause
+    import talk_routing
     import talk_runs
     import talk_steer
     import talk_vault
@@ -613,6 +615,13 @@ def _handle_delegate_task(arguments: dict) -> str:
         keys = talk_runs.normalize_resource_keys(arguments.get("resource_keys"))
     except ValueError as exc:
         return f"delegate_task could not use those resource_keys: {exc}."
+    # Experimental routing seam: None (always, while the toggle is off or no
+    # router is set) means carry on to the run path below, untouched.
+    routed = talk_routing.route_delegation(
+        task, background=background, execution_mode=mode, resource_keys=keys
+    )
+    if routed is not None:
+        return routed
     return talk_host.host().run_agent(
         task, background is not False, execution_mode=mode, resource_keys=keys
     )

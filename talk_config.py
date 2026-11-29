@@ -1243,6 +1243,30 @@ def lanes_blackboard() -> bool:
     return saved is True
 
 
+def lanes_routing() -> bool:
+    """Experimental: let a router sit between ``delegate_task`` and the run.
+
+    Off by default, so a delegated task goes straight to the run path exactly
+    as before. ``TALK_LANES_ROUTING`` wins when set (junk refuses); otherwise
+    the plugin setting ``lanes_routing``. Independent of the blackboard toggle.
+    """
+
+    raw = (_talk_env_get("TALK_LANES_ROUTING") or "").strip().lower()
+    if raw:
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off"}:
+            return False
+        raise TalkConfigError(
+            f"TALK_LANES_ROUTING '{raw}' is not a switch: use 1/true/on or 0/false/off"
+        )
+    try:
+        saved = plugin_setting("lanes_routing")
+    except Exception:  # noqa: BLE001 - an unreadable setting keeps today's behaviour
+        return False
+    return saved is True
+
+
 def agent_timeout_s() -> int:
     """Wall-clock budget for one detached background agent run.
 
@@ -1512,6 +1536,7 @@ __all__ = [
     "get_hermes_home",
     "identity_include",
     "lanes_blackboard",
+    "lanes_routing",
     "memory_search_timeout_s",
     "realtime_model_compatibility",
     "realtime_model_valid",

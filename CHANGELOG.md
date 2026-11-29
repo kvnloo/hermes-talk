@@ -36,6 +36,16 @@ named rather than smoothed.
   polling it cannot change what the voice says. Behind the same *Lanes
   blackboard* toggle: off answers `enabled: false` and an empty board. Contributed by
   Kevin Rajan (@kvnloo).
+- **Experimental · Lanes routing** (`TALK_LANES_ROUTING`), off by default. A
+  hook between `delegate_task` and the background run: a router set in the
+  process sees the validated task, the call and its blackboard epoch, and may
+  let it proceed, answer it directly (the voice says no background work was
+  started), or refuse it. A router that fails starts no run and the voice
+  names only the exception type; an answer that arrives after a barge-in is
+  dropped. Nothing in the plugin installs a router yet, so on or off,
+  `delegate_task` behaves as before, and no tool is added. Second piece of
+  the lanes design from discussion #237. Contributed by Kevin Rajan
+  (@kvnloo).
 
 ### Fixed
 - The local lane now declares 24 kHz PCM for input and output in its session

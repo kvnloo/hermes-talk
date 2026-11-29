@@ -172,7 +172,12 @@ def test_experimental_settings_ship_off_and_on_auto(config_schema):
         assert config_schema[key]["default"] == ""
     board = config_schema["lanes_blackboard"]
     assert board["type"] == "bool" and board["default"] is False
-    for key in ("discord_auto_join", "lanes_blackboard", "cascade_tts", "cascade_openai_base_url"):
+    routing = config_schema["lanes_routing"]
+    assert routing["type"] == "bool" and routing["default"] is False
+    for key in (
+        "discord_auto_join", "lanes_blackboard", "lanes_routing", "cascade_tts",
+        "cascade_openai_base_url",
+    ):
         assert config_schema[key]["label"].startswith("Experimental · ")
 
 
