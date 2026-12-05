@@ -231,7 +231,7 @@ refuse before session/audio startup. Bound dashboard and authorized Discord inpu
 manual response creation regardless of endpointing choice.
 
 The provider-neutral endpointing types, wire adapters, optional host detection and
-content-free benchmark originate in Kevin Rajan's (@kvnloo) PR #107. Integration preserves
+content-free benchmark originate in @kvnloo's PR #107. Integration preserves
 those commits and adds configuration wiring, old-host session-open compatibility and
 manual-response preservation. Endpointing decides when a user turn ends; announcement
 and playback gating are separate. Offline payload/trace tests do not establish live
